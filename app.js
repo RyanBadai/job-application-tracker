@@ -19,29 +19,26 @@ function applyAuthStateUI() {
   const isAdmin = isAdminLoggedIn();
   document.body.classList.toggle('is-admin', isAdmin);
 
-  const labelEl = document.getElementById('authBtnLabel');
-  const iconEl = document.getElementById('authBtnIcon');
-  const btnEl = document.getElementById('authBtn');
+  const lockIcon =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="3" y="11" width="18" height="11" rx="2" ry="2" />' +
+    '<path d="M7 11V7a5 5 0 0 1 10 0v4" />' +
+    '</svg>';
+  const unlockIcon =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="3" y="11" width="18" height="11" rx="2" ry="2" />' +
+    '<path d="M7 11V7a5 5 0 0 1 9.9-1" />' +
+    '</svg>';
 
-  if (labelEl && iconEl && btnEl) {
-    if (isAdmin) {
-      labelEl.textContent = 'Logout';
-      btnEl.title = 'Logout from Admin Mode';
-      iconEl.innerHTML =
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-        '<rect x="3" y="11" width="18" height="11" rx="2" ry="2" />' +
-        '<path d="M7 11V7a5 5 0 0 1 9.9-1" />' +
-        '</svg>';
-    } else {
-      labelEl.textContent = 'Admin';
-      btnEl.title = 'Admin Login';
-      iconEl.innerHTML =
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-        '<rect x="3" y="11" width="18" height="11" rx="2" ry="2" />' +
-        '<path d="M7 11V7a5 5 0 0 1 10 0v4" />' +
-        '</svg>';
-    }
-  }
+  document.querySelectorAll('[data-auth-label]').forEach(function (el) {
+    el.textContent = isAdmin ? 'Logout' : 'Admin';
+  });
+  document.querySelectorAll('[data-auth-icon]').forEach(function (el) {
+    el.innerHTML = isAdmin ? unlockIcon : lockIcon;
+  });
+  document.querySelectorAll('[data-auth-btn]').forEach(function (el) {
+    el.title = isAdmin ? 'Logout from Admin Mode' : 'Admin Login';
+  });
 
   const sheetUrl = sessionStorage.getItem(SHEET_URL_STORAGE_KEY) || '';
   document.querySelectorAll('[data-sheet-link]').forEach(function (el) {
@@ -480,6 +477,54 @@ function renderDailyCalendar(dailyFrequency, year, month) {
 }
 
 /* ---------------- Progress pie ---------------- */
+// Leader-line labels outside the pie: inside percentages collide once slices get small.
+const pieOutsideLabels = {
+  id: 'pieOutsideLabels',
+  afterDatasetsDraw: function (chart) {
+    const meta = chart.getDatasetMeta(0);
+    if (!meta || !meta.data || !meta.data.length) return;
+
+    const values = chart.data.datasets[0].data;
+    const total = values.reduce(function (a, b) {
+      return a + b;
+    }, 0);
+    if (!total) return;
+
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.font = '600 12px Inter, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(237,238,244,0.45)';
+
+    meta.data.forEach(function (arc, i) {
+      const pct = (values[i] / total) * 100;
+      if (pct < 1) return;
+
+      const mid = (arc.startAngle + arc.endAngle) / 2;
+      const right = Math.cos(mid) >= 0;
+      const r = arc.outerRadius;
+      const x0 = arc.x + Math.cos(mid) * r;
+      const y0 = arc.y + Math.sin(mid) * r;
+      const x1 = arc.x + Math.cos(mid) * (r + 10);
+      const y1 = arc.y + Math.sin(mid) * (r + 10);
+      const x2 = x1 + (right ? 10 : -10);
+
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y1);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = right ? 'left' : 'right';
+      ctx.fillText(pct.toFixed(0) + '%', x2 + (right ? 4 : -4), y1);
+    });
+
+    ctx.restore();
+  },
+};
+
 function renderProgressChart(progressDistribution) {
   const ctx = document.getElementById('progressChart');
   if (charts.progress) charts.progress.destroy();
@@ -488,9 +533,6 @@ function renderProgressChart(progressDistribution) {
   const values = labels.map(function (k) {
     return progressDistribution[k];
   });
-  const total = values.reduce(function (a, b) {
-    return a + b;
-  }, 0);
 
   charts.progress = new Chart(ctx, {
     type: 'pie',
@@ -505,21 +547,14 @@ function renderProgressChart(progressDistribution) {
         },
       ],
     },
-    plugins: typeof ChartDataLabels !== 'undefined' ? [ChartDataLabels] : [],
+    plugins: [pieOutsideLabels],
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      // Extra top room so outside labels never clip against the panel title.
+      layout: { padding: { top: 28, bottom: 8, left: 60, right: 60 } },
       plugins: {
         legend: { position: 'bottom', labels: { color: CHART_COLORS.muted, font: { size: 11 }, boxWidth: 10 } },
-        datalabels: {
-          color: '#fff',
-          font: { weight: 600, size: 12 },
-          formatter: function (value) {
-            if (!total) return '';
-            const pct = (value / total) * 100;
-            return pct < 5 ? '' : pct.toFixed(0) + '%';
-          },
-        },
       },
     },
   });
@@ -728,7 +763,7 @@ function populatePositionFilter(apps) {
 
   const positions = Array.from(positionSet).sort();
   select.innerHTML =
-    '<option value="">All Positions</option>' +
+    '<option value="">All</option>' +
     positions
       .map(function (p) {
         return '<option value="' + escapeAttr(p) + '">' + escapeHtml(p) + '</option>';
@@ -1285,6 +1320,12 @@ function toggleLinkDashboardPin(rowIndex) {
     );
     return;
   }
+
+  const label = target.title || 'this link';
+  const confirmMsg = target.showOnDashboard
+    ? 'Remove "' + label + '" from the Dashboard?'
+    : 'Show "' + label + '" on the Dashboard?';
+  if (!confirm(confirmMsg)) return;
 
   apiPost('toggleLinkDashboard', { rowIndex: rowIndex })
     .then(function () {
