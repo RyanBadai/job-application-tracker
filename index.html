@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <title>Job Application Tracker</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- ============ SIDEBAR ============ -->
+      <nav class="sidebar">
+        <div class="brand">
+          <div class="brand-mark"></div>
+          <div class="brand-text">
+            Job Tracker
+            <span>Application Log</span>
+          </div>
+        </div>
+
+        <ul class="nav-list">
+          <li class="nav-item active" data-tab="dashboard" onclick="switchTab('dashboard')">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <rect x="3" y="3" width="7" height="9" rx="1.5" />
+                <rect x="14" y="3" width="7" height="5" rx="1.5" />
+                <rect x="14" y="12" width="7" height="9" rx="1.5" />
+                <rect x="3" y="16" width="7" height="5" rx="1.5" />
+              </svg>
+            </span>
+            Dashboard
+          </li>
+          <li class="nav-item" data-tab="data" onclick="switchTab('data')">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            </span>
+            Data
+          </li>
+          <li class="nav-item" data-tab="links" onclick="switchTab('links')">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+            </span>
+            Links
+          </li>
+        </ul>
+
+        <div class="sidebar-footer">
+          <button type="button" class="auth-btn" id="authBtn" onclick="handleAuthButtonClick()" title="Admin Login">
+            <span class="nav-icon" id="authBtnIcon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+            </span>
+            <span id="authBtnLabel">Admin</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- ============ CONTENT ============ -->
+      <main class="content">
+        <!-- ---------- DASHBOARD TAB ---------- -->
+        <section id="dashboard" class="tab-page active">
+          <div class="page-header">
+            <div>
+              <h1>Dashboard</h1>
+              <div class="page-sub">Overview of your job search activity</div>
+            </div>
+            <div class="page-header-actions">
+              <a class="icon-btn admin-only" data-sheet-link href="" target="_blank" rel="noopener" title="Open Spreadsheet" aria-label="Open Spreadsheet">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <line x1="3" y1="9" x2="21" y2="9" />
+                  <line x1="3" y1="15" x2="21" y2="15" />
+                  <line x1="9" y1="3" x2="9" y2="21" />
+                  <line x1="15" y1="3" x2="15" y2="21" />
+                </svg>
+              </a>
+            </div>
+          </div>
+
+          <div id="dashboardLoader" class="loader"><span class="spinner"></span> Loading dashboard…</div>
+
+          <div id="dashboardContent" style="display: none">
+            <div class="stat-grid">
+              <div class="stat-card" style="--accent: var(--md-sys-color-primary)">
+                <div class="stat-label">Total Applications</div>
+                <div class="stat-value mono" id="statTotal">0</div>
+              </div>
+              <div class="stat-card" style="--accent: var(--md-sys-color-secondary)">
+                <div class="stat-label">Applied</div>
+                <div class="stat-value mono" id="statApplied">0</div>
+              </div>
+              <div class="stat-card" style="--accent: var(--md-sys-color-error)">
+                <div class="stat-label">Rejected</div>
+                <div class="stat-value mono" id="statRejected">0</div>
+              </div>
+              <div class="stat-card" style="--accent: var(--md-ext-color-info)">
+                <div class="stat-label">In Progress</div>
+                <div class="stat-value mono" id="statInProgress">0</div>
+              </div>
+              <div class="stat-card" style="--accent: var(--md-sys-color-on-surface-variant)">
+                <div class="stat-label">Pending Deadlines</div>
+                <div class="stat-value mono" id="statPending">0</div>
+              </div>
+            </div>
+
+            <!-- Selected Quick Links (up to 5 manually chosen from Links tab) -->
+            <div class="panel dashboard-links-panel">
+              <h3>
+                <span class="panel-title-group">
+                  Selected Links
+                  <span class="mono" id="dashboardLinksCount" style="font-size: 11px; color: var(--muted); font-weight: 500">(0/5)</span>
+                </span>
+                <button type="button" class="panel-text-btn admin-only" onclick="switchTab('links')">Select Links</button>
+              </h3>
+              <div class="dashboard-links-grid" id="dashboardLinksGrid"></div>
+            </div>
+
+            <div class="chart-grid">
+              <div class="panel">
+                <h3>Daily Application Frequency</h3>
+                <div class="chart-box calendar-box">
+                  <div id="dailyChart" class="calendar-wrap"></div>
+                </div>
+              </div>
+              <div class="panel">
+                <h3>Progress Distribution</h3>
+                <div class="chart-box"><canvas id="progressChart"></canvas></div>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="panel">
+                <h3>Applications by Position</h3>
+                <div class="chart-box chart-box-tall"><canvas id="positionChart"></canvas></div>
+              </div>
+
+              <div class="panel">
+                <h3>
+                  <span class="panel-title-group">Pending Jobs <span class="mono" id="pendingCount" style="font-size: 11px; color: var(--muted); font-weight: 500"></span></span>
+                </h3>
+                <ul class="job-list" id="pendingJobsList"></ul>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h3>Recent Applications</h3>
+              <div class="table-wrap">
+                <table class="recent-table">
+                  <colgroup>
+                    <col class="rcol-company" />
+                    <col class="rcol-position" />
+                    <col class="rcol-date" />
+                    <col class="rcol-progress" />
+                    <col class="rcol-status" />
+                    <col class="rcol-condition" />
+                    <col class="rcol-testdate" />
+                    <col class="rcol-link" />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th>Company</th>
+                      <th>Position</th>
+                      <th>Date Applied</th>
+                      <th>Progress</th>
+                      <th>Status</th>
+                      <th>Condition</th>
+                      <th>Test Date</th>
+                      <th>Link</th>
+                    </tr>
+                  </thead>
+                  <tbody id="recentTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- DATA TAB ---------- -->
+        <section id="data" class="tab-page">
+          <div class="page-header">
+            <div>
+              <h1>Data</h1>
+              <div class="page-sub">Full application history</div>
+            </div>
+            <div class="page-header-actions">
+              <a class="icon-btn admin-only" data-sheet-link href="" target="_blank" rel="noopener" title="Open Spreadsheet" aria-label="Open Spreadsheet">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <line x1="3" y1="9" x2="21" y2="9" />
+                  <line x1="3" y1="15" x2="21" y2="15" />
+                  <line x1="9" y1="3" x2="9" y2="21" />
+                  <line x1="15" y1="3" x2="15" y2="21" />
+                </svg>
+              </a>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="filter-field">
+              <label>From</label>
+              <input type="date" id="filterDateFrom" onchange="applyFilters()" />
+            </div>
+            <div class="filter-field">
+              <label>To</label>
+              <input type="date" id="filterDateTo" onchange="applyFilters()" />
+            </div>
+            <div class="filter-field">
+              <label>Position</label>
+              <select id="filterPosition" onchange="applyFilters()">
+                <option value="">All Positions</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label>Status</label>
+              <select id="filterStatus" onchange="applyFilters()">
+                <option value="">All Statuses</option>
+                <option value="Applied">Applied</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label>Condition</label>
+              <select id="filterCondition" onchange="applyFilters()">
+                <option value="">All Conditions</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Ghosting">Ghosting</option>
+                <option value="Completed">Completed</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label>Progress</label>
+              <select id="filterProgress" onchange="applyFilters()">
+                <option value="">All Stages</option>
+                <option value="Document Review">Document Review</option>
+                <option value="Test">Technical Test</option>
+                <option value="Interview">Interview</option>
+              </select>
+            </div>
+            <div class="filter-field" style="flex: 1; min-width: 160px">
+              <label>Search Company</label>
+              <input type="text" id="filterSearch" placeholder="e.g. GoTo" oninput="applyFilters()" />
+            </div>
+            <button class="filter-reset" onclick="resetFilters()">Reset</button>
+          </div>
+
+          <div id="dataLoader" class="loader"><span class="spinner"></span> Loading data…</div>
+
+          <div id="dataContent" style="display: none">
+            <div class="results-count" id="resultsCount"></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <colgroup>
+                  <col class="col-edit admin-only" />
+                  <col class="col-company" />
+                  <col class="col-position" />
+                  <col class="col-date" />
+                  <col class="col-progress" />
+                  <col class="col-status" />
+                  <col class="col-condition" />
+                  <col class="col-testdate" />
+                  <col class="col-link" />
+                  <col class="col-note" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="admin-only"></th>
+                    <th>Company</th>
+                    <th>Position</th>
+                    <th>Date Applied</th>
+                    <th>Progress</th>
+                    <th>Status</th>
+                    <th>Condition</th>
+                    <th>Test Date</th>
+                    <th>Link</th>
+                    <th>Note</th>
+                  </tr>
+                </thead>
+                <tbody id="dataTableBody"></tbody>
+              </table>
+            </div>
+            <div class="pagination" id="dataPagination"></div>
+          </div>
+        </section>
+
+        <!-- ---------- LINKS TAB ---------- -->
+        <section id="links" class="tab-page">
+          <div class="page-header">
+            <div>
+              <h1>Links</h1>
+              <div class="page-sub">
+                Saved job boards, resources, and references ·
+                <span class="mono" id="linksSelectedSummary" style="color: var(--amber)">0/5 on Dashboard</span>
+              </div>
+            </div>
+            <div class="page-header-actions">
+              <a class="icon-btn admin-only" data-sheet-link href="" target="_blank" rel="noopener" title="Open Spreadsheet" aria-label="Open Spreadsheet">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <line x1="3" y1="9" x2="21" y2="9" />
+                  <line x1="3" y1="15" x2="21" y2="15" />
+                  <line x1="9" y1="3" x2="9" y2="21" />
+                  <line x1="15" y1="3" x2="15" y2="21" />
+                </svg>
+              </a>
+            </div>
+          </div>
+
+          <div id="linksLoader" class="loader"><span class="spinner"></span> Loading links…</div>
+
+          <div id="linksContent" style="display: none">
+            <div class="link-grid" id="linkGrid"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ============ FLOATING ACTION BUTTON (Admin Only) ============ -->
+    <div class="fab-container admin-only" id="fabContainer">
+      <div class="fab-menu" id="fabMenu">
+        <button class="fab-menu-item" onclick="fabAction('openAddModal')">
+          <span class="fab-menu-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <path d="M14 2v6h6" />
+            </svg>
+          </span>
+          Add Application
+        </button>
+        <button class="fab-menu-item" onclick="fabAction('openPendingModal')">
+          <span class="fab-menu-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3.5 2" />
+            </svg>
+          </span>
+          Add Pending Job
+        </button>
+        <button class="fab-menu-item" onclick="fabAction('openLinkModal')">
+          <span class="fab-menu-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          </span>
+          Add Link
+        </button>
+      </div>
+
+      <button class="fab" id="mainFab" onclick="toggleFabMenu()" aria-haspopup="true" aria-expanded="false">
+        <span class="fab-icon" id="fabIcon">+</span>
+        <span class="fab-label">Add</span>
+      </button>
+    </div>
+
+    <!-- ============ ADMIN LOGIN MODAL ============ -->
+    <div class="modal-overlay" id="loginModalOverlay">
+      <div class="modal modal-narrow">
+        <button class="modal-close" onclick="closeLoginModal()">✕</button>
+        <h2>Admin Login</h2>
+        <div class="page-sub">Enter password to unlock editing features</div>
+
+        <form id="loginForm" class="form-grid" onsubmit="handleLoginSubmit(event)">
+          <div class="form-field full">
+            <label class="required">Admin Password</label>
+            <input type="password" name="password" id="adminPasswordInput" required placeholder="••••••••" autocomplete="current-password" />
+          </div>
+
+          <div id="loginModalStatus" class="modal-status"></div>
+
+          <button type="submit" class="modal-submit" id="loginSubmitBtn">Unlock Admin Mode</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============ ADD / EDIT APPLICATION MODAL ============ -->
+    <div class="modal-overlay" id="modalOverlay">
+      <div class="modal">
+        <button class="modal-close" onclick="closeModal()">✕</button>
+        <h2 id="modalTitle">Add Application</h2>
+        <div class="page-sub" id="modalSub">Log a new job application</div>
+
+        <form id="appForm" class="form-grid" onsubmit="handleFormSubmit(event)">
+          <div class="form-field">
+            <label class="required">Company Name</label>
+            <input type="text" name="company" required placeholder="e.g. GoTo, Tokopedia" />
+          </div>
+
+          <div class="form-field">
+            <label class="required">Position</label>
+            <select name="position" id="positionSelect" required onchange="handlePositionSelectChange()">
+              <option value="" disabled>Select Position</option>
+              <option value="Data Analyst">Data Analyst</option>
+              <option value="Data Scientist">Data Scientist</option>
+              <option value="ML/AI Engineer">ML/AI Engineer</option>
+              <option value="Business Analyst">Business Analyst</option>
+              <option value="Management Trainee">Management Trainee</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div class="form-field full" id="otherPositionField" style="display: none">
+            <label class="required">Specific Position Name</label>
+            <input type="text" name="otherPosition" id="otherPositionInput" placeholder="e.g. Product Analyst, Data Engineer" />
+          </div>
+
+          <div class="form-field">
+            <label>Application Link</label>
+            <input type="url" name="link" placeholder="https://..." />
+          </div>
+
+          <div class="form-field">
+            <label class="required">Date Applied</label>
+            <input type="date" name="dateApplied" required />
+          </div>
+
+          <div class="form-field">
+            <label class="required">Progress Stage</label>
+            <select name="progress" id="progressStageSelect" required onchange="handleAppStatusOrProgressChange()">
+              <option value="Document Review">Document Review</option>
+              <option value="Test">Technical Test</option>
+              <option value="Interview">Interview</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label class="required">Application Status</label>
+            <select name="status" id="statusSelect" required onchange="handleAppStatusOrProgressChange()">
+              <option value="Applied">Applied</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label>Test Date</label>
+            <input type="date" name="testDate" id="testDateInput" onchange="handleAppStatusOrProgressChange()" />
+          </div>
+
+          <div class="form-field" id="conditionFieldGroup" style="display: none">
+            <label>Condition</label>
+            <select name="condition" id="conditionSelect">
+              <option value="In Progress">In Progress</option>
+              <option value="Ghosting">Ghosting</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+
+          <div class="form-field full">
+            <label>Note</label>
+            <textarea name="note" rows="3" placeholder="Optional — supports multiple lines and lists"></textarea>
+          </div>
+
+          <div id="modalStatus" class="modal-status"></div>
+
+          <button type="submit" class="modal-submit" id="submitBtn">Save Application</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============ ADD PENDING JOB MODAL ============ -->
+    <div class="modal-overlay" id="pendingModalOverlay">
+      <div class="modal modal-narrow">
+        <button class="modal-close" onclick="closePendingModal()">✕</button>
+        <h2>Add Pending Job</h2>
+        <div class="page-sub">Track a posting you haven't applied to yet</div>
+
+        <form id="pendingForm" class="form-grid" onsubmit="handlePendingSubmit(event)">
+          <div class="form-field full">
+            <label class="required">Company</label>
+            <input type="text" name="company" required placeholder="e.g. GoTo" />
+          </div>
+
+          <div class="form-field full">
+            <label class="required">Deadline</label>
+            <input type="date" name="deadline" required />
+          </div>
+
+          <div class="form-field full">
+            <label>Link</label>
+            <input type="url" name="link" placeholder="https://..." />
+          </div>
+
+          <div id="pendingModalStatus" class="modal-status"></div>
+
+          <button type="submit" class="modal-submit" id="pendingSubmitBtn">Add Job</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============ ADD / EDIT LINK MODAL ============ -->
+    <div class="modal-overlay" id="linkModalOverlay">
+      <div class="modal modal-narrow">
+        <button class="modal-close" onclick="closeLinkModal()">✕</button>
+        <h2 id="linkModalTitle">Add Link</h2>
+        <div class="page-sub">Save a useful link for quick access</div>
+
+        <form id="linkForm" class="form-grid" onsubmit="handleLinkSubmit(event)">
+          <div class="form-field full">
+            <label class="required">Title</label>
+            <input type="text" name="title" required placeholder="e.g. LinkedIn Jobs" />
+          </div>
+
+          <div class="form-field full">
+            <label class="required">URL</label>
+            <input type="url" name="url" required placeholder="https://..." />
+          </div>
+
+          <div class="form-field full">
+            <label>Note</label>
+            <input type="text" name="note" placeholder="Optional short note" />
+          </div>
+
+          <div class="form-field full">
+            <label class="checkbox-row">
+              <input type="checkbox" name="showOnDashboard" id="linkShowOnDashboard" />
+              <span>Show on Dashboard <span id="linkDashboardLimitHint" style="color: var(--muted); font-weight: 400">(max 5)</span></span>
+            </label>
+          </div>
+
+          <div id="linkModalStatus" class="modal-status"></div>
+
+          <button type="submit" class="modal-submit" id="linkSubmitBtn">Save Link</button>
+        </form>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
