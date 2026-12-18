@@ -156,24 +156,24 @@
               <div class="table-wrap">
                 <table class="recent-table">
                   <colgroup>
+                    <col class="rcol-view" />
                     <col class="rcol-company" />
                     <col class="rcol-position" />
                     <col class="rcol-date" />
                     <col class="rcol-progress" />
                     <col class="rcol-status" />
                     <col class="rcol-condition" />
-                    <col class="rcol-testdate" />
                     <col class="rcol-link" />
                   </colgroup>
                   <thead>
                     <tr>
+                      <th>View</th>
                       <th>Company</th>
                       <th>Position</th>
                       <th>Date Applied</th>
                       <th>Progress</th>
                       <th>Status</th>
                       <th>Condition</th>
-                      <th>Test Date</th>
                       <th>Link</th>
                     </tr>
                   </thead>
@@ -256,7 +256,7 @@
             </div>
             <div class="filter-field filter-field-search">
               <label>Search Company</label>
-              <input type="text" id="filterSearch" placeholder="e.g. GoTo" oninput="applyFilters()" />
+              <input type="text" id="filterSearch" oninput="applyFilters()" />
             </div>
             <button class="filter-reset" onclick="resetFilters()">Reset</button>
           </div>
@@ -268,27 +268,25 @@
             <div class="table-wrap">
               <table class="data-table">
                 <colgroup>
-                  <col class="col-edit admin-only" />
+                  <col class="col-edit" />
                   <col class="col-company" />
                   <col class="col-position" />
                   <col class="col-date" />
                   <col class="col-progress" />
                   <col class="col-status" />
                   <col class="col-condition" />
-                  <col class="col-testdate" />
                   <col class="col-link" />
                   <col class="col-note" />
                 </colgroup>
                 <thead>
                   <tr>
-                    <th class="admin-only"></th>
+                    <th>View</th>
                     <th>Company</th>
                     <th>Position</th>
                     <th>Date Applied</th>
                     <th>Progress</th>
                     <th>Status</th>
                     <th>Condition</th>
-                    <th>Test Date</th>
                     <th>Link</th>
                     <th>Note</th>
                   </tr>
@@ -384,12 +382,11 @@
       <div class="modal modal-narrow">
         <button class="modal-close" onclick="closeLoginModal()">✕</button>
         <h2>Admin Login</h2>
-        <div class="page-sub">Enter password to unlock editing features</div>
 
         <form id="loginForm" class="form-grid" onsubmit="handleLoginSubmit(event)">
           <div class="form-field full">
             <label class="required">Admin Password</label>
-            <input type="password" name="password" id="adminPasswordInput" required placeholder="••••••••" autocomplete="current-password" />
+            <input type="password" name="password" id="adminPasswordInput" required autocomplete="current-password" />
           </div>
 
           <div id="loginModalStatus" class="modal-status"></div>
@@ -399,17 +396,34 @@
       </div>
     </div>
 
-    <!-- ============ ADD / EDIT APPLICATION MODAL ============ -->
+    <!-- ============ ADD / VIEW / EDIT APPLICATION MODAL ============ -->
     <div class="modal-overlay" id="modalOverlay">
-      <div class="modal">
-        <button class="modal-close" onclick="closeModal()">✕</button>
-        <h2 id="modalTitle">Add Application</h2>
-        <div class="page-sub" id="modalSub">Log a new job application</div>
+      <div class="modal" id="applicationModal">
+        <div class="modal-head">
+          <div class="modal-head-text">
+            <h2 id="modalTitle">Add Application</h2>
+            <div class="page-sub" id="modalSub"></div>
+          </div>
+          <div class="modal-head-actions">
+            <button type="button" class="modal-edit-btn admin-only" id="editApplicationBtn" onclick="startEditApplication()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              Edit Application
+            </button>
+            <button type="button" class="modal-close" onclick="closeModal()" aria-label="Close">✕</button>
+          </div>
+        </div>
 
-        <form id="appForm" class="form-grid" onsubmit="handleFormSubmit(event)">
-          <div class="form-field">
+        <div class="app-body" id="applicationBody">
+          <div class="app-pane">
+            <div class="app-details" id="applicationDetails"></div>
+
+            <form id="appForm" class="form-grid" onsubmit="handleFormSubmit(event)">
+              <div class="form-field">
             <label class="required">Company Name</label>
-            <input type="text" name="company" required placeholder="e.g. GoTo, Tokopedia" />
+            <input type="text" name="company" required />
           </div>
 
           <div class="form-field">
@@ -427,12 +441,12 @@
 
           <div class="form-field full" id="otherPositionField" style="display: none">
             <label class="required">Specific Position Name</label>
-            <input type="text" name="otherPosition" id="otherPositionInput" placeholder="e.g. Product Analyst, Data Engineer" />
+            <input type="text" name="otherPosition" id="otherPositionInput" />
           </div>
 
           <div class="form-field">
             <label>Application Link</label>
-            <input type="url" name="link" placeholder="https://..." />
+            <input type="url" name="link" />
           </div>
 
           <div class="form-field">
@@ -457,11 +471,6 @@
             </select>
           </div>
 
-          <div class="form-field">
-            <label>Test Date</label>
-            <input type="date" name="testDate" id="testDateInput" onchange="handleAppStatusOrProgressChange()" />
-          </div>
-
           <div class="form-field" id="conditionFieldGroup" style="display: none">
             <label>Condition</label>
             <select name="condition" id="conditionSelect">
@@ -473,13 +482,61 @@
 
           <div class="form-field full">
             <label>Note</label>
-            <textarea name="note" rows="3" placeholder="Optional — supports multiple lines and lists"></textarea>
+            <textarea name="note" rows="3"></textarea>
           </div>
 
-          <div id="modalStatus" class="modal-status"></div>
+            <div id="modalStatus" class="modal-status"></div>
 
-          <button type="submit" class="modal-submit" id="submitBtn">Save Application</button>
-        </form>
+            <button type="submit" class="modal-submit" id="submitBtn">Save Application</button>
+            </form>
+          </div>
+
+          <aside class="status-log-panel" id="statusLogPanel">
+            <h3 class="status-log-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12h4l2.5-7 5 14L17 12h4" />
+              </svg>
+              Status Log Application
+            </h3>
+
+            <div class="status-log-list" id="statusLogList"></div>
+
+            <button type="button" class="status-log-add admin-only" id="statusLogAddBtn" onclick="openStatusLogForm()">
+              + Add Status / Next Step
+            </button>
+
+            <form class="status-log-form" id="statusLogForm" onsubmit="handleStatusLogSubmit(event)">
+              <div class="form-field">
+                <label class="required" for="statusLogTitle">Process Name</label>
+                <input type="text" id="statusLogTitle" required />
+              </div>
+              <div class="status-log-form-row">
+                <div class="form-field">
+                  <label for="statusLogStatus">Status</label>
+                  <select id="statusLogStatus">
+                    <option value="passed">Passed</option>
+                    <option value="progress">In Progress</option>
+                    <option value="failed">Failed</option>
+                    <option value="pending">Pending</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label for="statusLogDate">Date</label>
+                  <input type="date" id="statusLogDate" />
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="statusLogDetail">Detail / Notes</label>
+                <input type="text" id="statusLogDetail" />
+              </div>
+              <div id="statusLogFormMsg" class="status-log-msg"></div>
+              <div class="status-log-form-actions">
+                <button type="submit" class="status-log-save">Save</button>
+                <button type="button" class="status-log-cancel" onclick="cancelStatusLogForm()">Cancel</button>
+              </div>
+            </form>
+          </aside>
+        </div>
       </div>
     </div>
 
@@ -488,12 +545,11 @@
       <div class="modal modal-narrow">
         <button class="modal-close" onclick="closePendingModal()">✕</button>
         <h2>Add Pending Job</h2>
-        <div class="page-sub">Track a posting you haven't applied to yet</div>
 
         <form id="pendingForm" class="form-grid" onsubmit="handlePendingSubmit(event)">
           <div class="form-field full">
             <label class="required">Company</label>
-            <input type="text" name="company" required placeholder="e.g. GoTo" />
+            <input type="text" name="company" required />
           </div>
 
           <div class="form-field full">
@@ -503,7 +559,7 @@
 
           <div class="form-field full">
             <label>Link</label>
-            <input type="url" name="link" placeholder="https://..." />
+            <input type="url" name="link" />
           </div>
 
           <div id="pendingModalStatus" class="modal-status"></div>
@@ -518,22 +574,21 @@
       <div class="modal modal-narrow">
         <button class="modal-close" onclick="closeLinkModal()">✕</button>
         <h2 id="linkModalTitle">Add Link</h2>
-        <div class="page-sub">Save a useful link for quick access</div>
 
         <form id="linkForm" class="form-grid" onsubmit="handleLinkSubmit(event)">
           <div class="form-field full">
             <label class="required">Title</label>
-            <input type="text" name="title" required placeholder="e.g. LinkedIn Jobs" />
+            <input type="text" name="title" required />
           </div>
 
           <div class="form-field full">
             <label class="required">URL</label>
-            <input type="url" name="url" required placeholder="https://..." />
+            <input type="url" name="url" required />
           </div>
 
           <div class="form-field full">
             <label>Note</label>
-            <input type="text" name="note" placeholder="Optional short note" />
+            <input type="text" name="note" />
           </div>
 
           <div class="form-field full">

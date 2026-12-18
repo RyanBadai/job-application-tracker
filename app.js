@@ -2,7 +2,7 @@
    API CONFIGURATION & AUTH STATE
 ================================================================ */
 const API_URL =
-  'https://script.google.com/macros/s/AKfycbxxyx9TLjwiQmoc2yt9sDwSMIIp0l0-BUI06krl9Jq7hFQ_InJn5iHZGZCvTLzRfDo-Ng/exec';
+  'https://script.google.com/macros/s/AKfycbySLPAtapTyV3fgiEJ3H4d0swdaelNxMw0dPUqJQbvpd3OhBMl3ZjnhMRr7mt3y_Gu5Dw/exec';
 
 const AUTH_STORAGE_KEY = 'job_tracker_admin_key';
 const SHEET_URL_STORAGE_KEY = 'job_tracker_sheet_url';
@@ -183,11 +183,13 @@ async function apiPost(action, payloadObj) {
    STATE
 ================================================================ */
 let allApplications = [];
+let recentApplicationsCache = [];
 let rawDailyFrequency = [];
 let dashboardLoaded = false;
 let dataLoaded = false;
 let linksLoaded = false;
 let editingRowIndex = null;
+let viewingRowIndex = null;
 let charts = { progress: null, position: null };
 
 const MAX_DASHBOARD_LINKS = 5;
@@ -688,6 +690,7 @@ function renderPendingJobs(jobs) {
 
 /* ---------------- Recent Applications Table ---------------- */
 function renderRecentTable(apps) {
+  recentApplicationsCache = apps || [];
   const body = document.getElementById('recentTableBody');
   if (!apps || !apps.length) {
     body.innerHTML = '<tr><td colspan="8" class="empty-state">No applications yet.</td></tr>';
@@ -697,6 +700,9 @@ function renderRecentTable(apps) {
     .map(function (a) {
       return (
         '<tr>' +
+        '<td><button class="edit-btn" onclick="openViewApplication(' +
+        a.rowIndex +
+        ')">View</button></td>' +
         '<td class="company-cell" data-label="Company">' +
         escapeHtml(a.company) +
         '</td>' +
@@ -715,9 +721,6 @@ function renderRecentTable(apps) {
         '<td data-label="Condition">' +
         conditionBadge(a.condition || 'Ghosting') +
         '</td>' +
-        '<td class="mono" data-label="Test Date">' +
-        escapeHtml(a.testDate || '—') +
-        '</td>' +
         '<td data-label="Link">' +
         linkIcon(a.link) +
         '</td>' +
@@ -730,9 +733,25 @@ function renderRecentTable(apps) {
 /* ================================================================
    DATA TAB
 ================================================================ */
+function attachStatusLogs(apps, map) {
+  if (!map || typeof map !== 'object') return apps;
+  apps.forEach(function (a) {
+    const entries = map[String(a.rowIndex)];
+    if (Array.isArray(entries)) a.statusLogs = entries;
+    else if (!Array.isArray(a.statusLogs)) a.statusLogs = [];
+  });
+  return apps;
+}
+
 function loadDataTab() {
-  apiGet('getAllApplications')
-    .then(function (apps) {
+  Promise.all([
+    apiGet('getAllApplications'),
+    apiGet('getStatusLogs').catch(function () {
+      return null;
+    }),
+  ])
+    .then(function (results) {
+      const apps = attachStatusLogs(results[0], results[1]);
       dataLoaded = true;
       allApplications = apps;
       populatePositionFilter(apps);
@@ -830,7 +849,7 @@ let dataFilteredCache = [];
 function renderDataTable(apps) {
   const body = document.getElementById('dataTableBody');
   if (!apps.length) {
-    body.innerHTML = '<tr><td colspan="10" class="empty-state">No applications match these filters.</td></tr>';
+    body.innerHTML = '<tr><td colspan="9" class="empty-state">No applications match these filters.</td></tr>';
     document.getElementById('dataPagination').innerHTML = '';
     return;
   }
@@ -849,9 +868,9 @@ function renderDataTable(apps) {
     .map(function (a) {
       return (
         '<tr>' +
-        '<td class="admin-only"><button class="edit-btn" onclick="openEditModal(' +
+        '<td><button class="edit-btn" onclick="openViewApplication(' +
         a.rowIndex +
-        ')">Edit</button></td>' +
+        ')">View</button></td>' +
         '<td class="company-cell" data-label="Company">' +
         escapeHtml(a.company) +
         '</td>' +
@@ -869,9 +888,6 @@ function renderDataTable(apps) {
         '</td>' +
         '<td data-label="Condition">' +
         conditionBadge(a.condition || 'Ghosting') +
-        '</td>' +
-        '<td class="mono" data-label="Test Date">' +
-        escapeHtml(a.testDate || '—') +
         '</td>' +
         '<td data-label="Link">' +
         linkIcon(a.link) +
@@ -966,8 +982,12 @@ function handlePositionSelectChange() {
 function openAddModal() {
   if (!isAdminLoggedIn()) return openLoginModal();
   editingRowIndex = null;
+  viewingRowIndex = null;
+  const modal = document.getElementById('applicationModal');
+  modal.classList.remove('view-mode');
+  modal.classList.remove('editing');
   document.getElementById('modalTitle').textContent = 'Add Application';
-  document.getElementById('modalSub').textContent = 'Log a new job application';
+  document.getElementById('modalSub').textContent = '';
   document.getElementById('submitBtn').textContent = 'Save Application';
 
   const form = document.getElementById('appForm');
@@ -987,17 +1007,49 @@ function openAddModal() {
   openModal();
 }
 
-function openEditModal(rowIndex) {
-  if (!isAdminLoggedIn()) return openLoginModal();
-  const app = allApplications.find(function (a) {
-    return a.rowIndex === rowIndex;
-  });
+function findApplication(rowIndex) {
+  return (
+    allApplications.find(function (a) {
+      return a.rowIndex === rowIndex;
+    }) ||
+    recentApplicationsCache.find(function (a) {
+      return a.rowIndex === rowIndex;
+    }) ||
+    null
+  );
+}
+
+function openViewApplication(rowIndex) {
+  const app = findApplication(rowIndex);
   if (!app) return;
 
-  editingRowIndex = rowIndex;
+  viewingRowIndex = rowIndex;
+  editingRowIndex = null;
+  renderApplicationDetails(app);
+  const modal = document.getElementById('applicationModal');
+  modal.classList.add('view-mode');
+  modal.classList.remove('editing');
+  openModal();
+}
+
+function startEditApplication() {
+  if (!isAdminLoggedIn()) return openLoginModal();
+  const app = findApplication(viewingRowIndex);
+  if (!app) return;
+
+  populateApplicationForm(app);
+  const modal = document.getElementById('applicationModal');
+  modal.classList.add('editing');
+  modal.scrollTop = 0;
   document.getElementById('modalTitle').textContent = 'Edit Application';
-  document.getElementById('modalSub').textContent = app.company + ' — ' + app.position;
   document.getElementById('submitBtn').textContent = 'Save Changes';
+  document.getElementById('modalStatus').className = 'modal-status';
+  document.getElementById('modalStatus').style.display = 'none';
+}
+
+function populateApplicationForm(app) {
+  editingRowIndex = app.rowIndex;
+  document.getElementById('modalSub').textContent = app.company + ' — ' + app.position;
 
   const form = document.getElementById('appForm');
   form.company.value = app.company || '';
@@ -1029,18 +1081,14 @@ function openEditModal(rowIndex) {
   form.dateApplied.value = displayDateToInputValue(app.dateApplied);
   form.progress.value = app.progress || 'Document Review';
   form.status.value = app.status || 'Applied';
-  form.testDate.value = displayDateToInputValue(app.testDate);
 
   editingOriginalProgress = form.progress.value;
-  editingOriginalTestDate = form.testDate.value;
 
   document.getElementById('conditionFieldGroup').style.display = 'flex';
   form.condition.value =
     app.status === 'Rejected' ? 'Completed' : app.condition || 'In Progress';
 
   form.note.value = app.note || '';
-
-  openModal();
 }
 
 function openModal() {
@@ -1049,6 +1097,12 @@ function openModal() {
 
 function closeModal() {
   document.getElementById('modalOverlay').classList.remove('open');
+  const modal = document.getElementById('applicationModal');
+  modal.classList.remove('view-mode');
+  modal.classList.remove('editing');
+  cancelStatusLogForm();
+  viewingRowIndex = null;
+  editingRowIndex = null;
 }
 
 document.getElementById('modalOverlay').addEventListener('click', function (e) {
@@ -1117,6 +1171,318 @@ function handleFormSubmit(e) {
 /* ================================================================
    PENDING JOB MODAL (add + edit)
 ================================================================ */
+/* ================================================================
+   APPLICATION DETAILS (VIEW MODE) + STATUS LOG
+   ================================================================ */
+const STATUS_LOG_TYPES = {
+  passed: {
+    label: 'Passed',
+    short: 'Passed',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  },
+  progress: {
+    label: 'In Progress',
+    short: 'In Progress',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  },
+  failed: {
+    label: 'Failed',
+    short: 'Failed',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  },
+  pending: {
+    label: 'Pending',
+    short: 'Pending',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>',
+  },
+};
+
+function renderApplicationDetails(app) {
+  document.getElementById('modalTitle').textContent = 'Application Details';
+  document.getElementById('modalSub').textContent =
+    (app.company || '—') + ' — ' + (app.position || '—');
+
+  const link = app.link ? String(app.link) : '';
+  const linkHtml = link
+    ? '<span class="detail-link-row">' +
+      '<a class="detail-link" href="' +
+      escapeAttr(link) +
+      '" target="_blank" rel="noopener" title="' +
+      escapeAttr(link) +
+      '">' +
+      escapeHtml(link.replace(/^https?:\/\//, '')) +
+      '</a>' +
+      '<button type="button" class="job-action-btn detail-copy-btn" title="Copy link" aria-label="Copy application link" onclick="copyApplicationLink()">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
+      '</button>' +
+      '</span>'
+    : '—';
+
+  const buildingIcon =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg>';
+
+  document.getElementById('applicationDetails').innerHTML =
+    '<div class="detail-field">' +
+    '<div class="detail-label">Company Name</div>' +
+    '<div class="detail-value detail-company">' +
+    buildingIcon +
+    '<span>' +
+    escapeHtml(app.company || '—') +
+    '</span>' +
+    '</div>' +
+    '</div>' +
+    '<div class="detail-field">' +
+    '<div class="detail-label">Position</div>' +
+    '<div class="detail-value">' +
+    escapeHtml(app.position || '—') +
+    '</div>' +
+    '</div>' +
+    '<div class="detail-field">' +
+    '<div class="detail-label">Application Link</div>' +
+    '<div class="detail-value">' +
+    linkHtml +
+    '</div>' +
+    '</div>' +
+    '<div class="detail-field">' +
+    '<div class="detail-label">Date Applied</div>' +
+    '<div class="detail-value mono">' +
+    escapeHtml(app.dateApplied || '—') +
+    '</div>' +
+    '</div>' +
+    '<div class="detail-field">' +
+    '<div class="detail-label">Progress Stage</div>' +
+    '<div class="detail-value">' +
+    (app.progress ? progressBadge(app.progress) : '—') +
+    '</div>' +
+    '</div>' +
+    '<div class="detail-field">' +
+    '<div class="detail-label">Application Status</div>' +
+    '<div class="detail-value">' +
+    (app.status ? statusBadge(app.status) : '—') +
+    '</div>' +
+    '</div>' +
+    '<div class="detail-field">' +
+    '<div class="detail-label">Condition</div>' +
+    '<div class="detail-value">' +
+    conditionBadge(app.condition || 'Ghosting') +
+    '</div>' +
+    '</div>' +
+    '<div class="detail-field full">' +
+    '<div class="detail-label">Note</div>' +
+    '<div class="detail-value detail-note">' +
+    formatNoteAsList(app.note || '') +
+    '</div>' +
+    '</div>';
+
+  renderStatusLog(app);
+}
+
+function copyApplicationLink() {
+  const app = findApplication(viewingRowIndex);
+  if (!app || !app.link) return;
+
+  const btn = document.querySelector('.detail-copy-btn');
+  const done = function () {
+    if (!btn) return;
+    btn.classList.add('copied');
+    setTimeout(function () {
+      btn.classList.remove('copied');
+    }, 1200);
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(app.link).then(done).catch(function () {});
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = app.link;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    if (document.execCommand('copy')) done();
+  } catch (e) {}
+  ta.remove();
+}
+
+function getStatusLogEntries(app) {
+  return app && Array.isArray(app.statusLogs) ? app.statusLogs : [];
+}
+
+function syncStatusLogsAfterMutation(app, result, fallbackEntries) {
+  if (result && Array.isArray(result.statusLogs)) {
+    app.statusLogs = result.statusLogs;
+    renderStatusLog(app);
+    return;
+  }
+  apiGet('getStatusLogs')
+    .then(function (map) {
+      const fresh = map && Array.isArray(map[String(app.rowIndex)]) ? map[String(app.rowIndex)] : fallbackEntries;
+      app.statusLogs = fresh;
+      renderStatusLog(app);
+    })
+    .catch(function () {
+      app.statusLogs = fallbackEntries;
+      renderStatusLog(app);
+    });
+}
+
+function formatShortDate(iso) {
+  const d = parseInputDateLocal(iso);
+  if (!d) return iso || '';
+  return (
+    String(d.getDate()).padStart(2, '0') +
+    ' ' +
+    MONTH_NAMES[d.getMonth()].slice(0, 3) +
+    ' ' +
+    d.getFullYear()
+  );
+}
+
+function renderStatusLog(app) {
+  const listEl = document.getElementById('statusLogList');
+  const entries = getStatusLogEntries(app);
+  if (!entries.length) {
+    listEl.innerHTML =
+      '<div class="status-log-empty">No status log yet.</div>';
+    return;
+  }
+  listEl.innerHTML = entries
+    .map(function (entry) {
+      const type = STATUS_LOG_TYPES[entry.status] ? entry.status : 'pending';
+      const meta = STATUS_LOG_TYPES[type];
+      return (
+        '<div class="status-log-item ' +
+        type +
+        '">' +
+        '<span class="status-log-dot">' +
+        meta.svg +
+        '</span>' +
+        '<div class="status-log-card">' +
+        '<div class="status-log-card-head">' +
+        '<span class="status-log-card-title">' +
+        escapeHtml(entry.title || '') +
+        '</span>' +
+        '<span class="status-log-badges">' +
+        '<span class="status-badge ' +
+        type +
+        '">' +
+        meta.svg +
+        meta.label +
+        '</span>' +
+        '<button type="button" class="job-action-btn delete admin-only" title="Delete status" aria-label="Delete status" onclick="deleteStatusLogEntry(' +
+        Number(entry.id) +
+        ')">✕</button>' +
+        '</span>' +
+        '</div>' +
+        '<div class="status-log-meta">' +
+        meta.short +
+        (entry.date ? ' · ' + escapeHtml(formatShortDate(entry.date)) : '') +
+        '</div>' +
+        (entry.detail ? '<div class="status-log-meta">' + escapeHtml(entry.detail) + '</div>' : '') +
+        '</div>' +
+        '</div>'
+      );
+    })
+    .join('');
+}
+
+function setStatusLogFormMessage(msg) {
+  const el = document.getElementById('statusLogFormMsg');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.className = 'status-log-msg' + (msg ? ' error' : '');
+}
+
+function openStatusLogForm() {
+  if (!isAdminLoggedIn()) return openLoginModal();
+  const form = document.getElementById('statusLogForm');
+  form.reset();
+  setStatusLogFormMessage('');
+  document.getElementById('statusLogDate').value = dateKey(new Date());
+  form.classList.add('open');
+  document.getElementById('statusLogPanel').classList.add('form-open');
+  document.getElementById('statusLogTitle').focus();
+}
+
+function cancelStatusLogForm() {
+  const form = document.getElementById('statusLogForm');
+  if (!form) return;
+  form.classList.remove('open');
+  form.reset();
+  const panel = document.getElementById('statusLogPanel');
+  if (panel) panel.classList.remove('form-open');
+  setStatusLogFormMessage('');
+}
+
+function handleStatusLogSubmit(e) {
+  e.preventDefault();
+  if (!isAdminLoggedIn()) return openLoginModal();
+  const app = findApplication(viewingRowIndex);
+  if (!app) return;
+  const title = document.getElementById('statusLogTitle').value.trim();
+  if (!title) return;
+
+  const saveBtn = document.querySelector('#statusLogForm .status-log-save');
+  setStatusLogFormMessage('');
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
+  }
+
+  const existingEntries = getStatusLogEntries(app).slice();
+  apiPost('addStatusLog', {
+    rowIndex: app.rowIndex,
+    data: {
+      title: title,
+      status: document.getElementById('statusLogStatus').value || 'passed',
+      date: document.getElementById('statusLogDate').value || '',
+      detail: document.getElementById('statusLogDetail').value.trim(),
+    },
+  })
+    .then(function (result) {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save';
+      }
+      cancelStatusLogForm();
+      syncStatusLogsAfterMutation(app, result, existingEntries);
+    })
+    .catch(function (err) {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save';
+      }
+      setStatusLogFormMessage('Failed to save status log: ' + err.message);
+    });
+}
+
+function deleteStatusLogEntry(id) {
+  if (!isAdminLoggedIn()) return openLoginModal();
+  const app = findApplication(viewingRowIndex);
+  if (!app) return;
+  const entries = getStatusLogEntries(app);
+  const numId = Number(id);
+  const target = entries.find(function (entry) {
+    return Number(entry.id) === numId;
+  });
+  if (!target) return;
+  if (!confirm('Delete status "' + (target.title || 'this') + '"? This status log will be removed.')) return;
+
+  const optimistic = entries.filter(function (entry) {
+    return Number(entry.id) !== numId;
+  });
+
+  apiPost('deleteStatusLog', { rowIndex: app.rowIndex, id: numId })
+    .then(function (result) {
+      syncStatusLogsAfterMutation(app, result, optimistic);
+    })
+    .catch(function (err) {
+      alert('Failed to delete status log: ' + err.message);
+    });
+}
+
 let editingPendingRowIndex = null;
 
 function openPendingModal(rowIndex) {
@@ -1575,12 +1941,10 @@ function formatNoteAsList(note) {
 }
 
 let editingOriginalProgress = '';
-let editingOriginalTestDate = '';
 
 function handleAppStatusOrProgressChange() {
   const statusVal = document.getElementById('statusSelect').value;
   const progressVal = document.getElementById('progressStageSelect').value;
-  const testDateVal = document.getElementById('testDateInput').value;
   const conditionSelect = document.getElementById('conditionSelect');
 
   if (statusVal === 'Rejected') {
@@ -1592,10 +1956,7 @@ function handleAppStatusOrProgressChange() {
     conditionSelect.value = 'In Progress';
   }
 
-  if (
-    editingRowIndex &&
-    (progressVal !== editingOriginalProgress || testDateVal !== editingOriginalTestDate)
-  ) {
+  if (editingRowIndex && progressVal !== editingOriginalProgress) {
     conditionSelect.value = 'In Progress';
   }
 }
